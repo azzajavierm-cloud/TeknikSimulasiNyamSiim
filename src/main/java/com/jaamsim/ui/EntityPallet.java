@@ -35,7 +35,6 @@ import java.util.HashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.swing.ImageIcon;
-import javax.swing.JFrame;
 import javax.swing.JScrollPane;
 import javax.swing.JTree;
 import javax.swing.SwingUtilities;
@@ -65,10 +64,6 @@ public class EntityPallet extends FrameBox implements DragGestureListener {
 
 		super( "Model Builder" );
 
-		// Make the x button do the same as the close button
-		setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
-		addWindowListener(FrameBox.getCloseListener("ShowModelBuilder"));
-
 		tree = new MyTree();
 		tree.setRootVisible(false);
 		tree.setShowsRootHandles(true);
@@ -88,8 +83,6 @@ public class EntityPallet extends FrameBox implements DragGestureListener {
 		tree.setCellRenderer(new TreeCellRenderer());
 		ToolTipManager.sharedInstance().registerComponent(tree);
 		ToolTipManager.sharedInstance().setDismissDelay(600000);
-
-		addComponentListener(FrameBox.getSizePosAdapter(this, "ModelBuilderSize", "ModelBuilderPos"));
 
 		tree.addKeyListener(new KeyListener() {
 			@Override
@@ -223,6 +216,16 @@ public class EntityPallet extends FrameBox implements DragGestureListener {
 		}
 
 		return myInstance;
+	}
+
+	private synchronized static void killInstance() {
+		myInstance = null;
+	}
+
+	@Override
+	public void dispose() {
+		killInstance();
+		super.dispose();
 	}
 
 	private static class TreeCellRenderer extends DefaultTreeCellRenderer {

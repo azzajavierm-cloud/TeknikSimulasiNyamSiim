@@ -17,6 +17,7 @@
  */
 package com.jaamsim.ui;
 
+import java.awt.BorderLayout;
 import java.awt.Point;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
@@ -27,6 +28,7 @@ import java.util.ArrayList;
 
 import javax.swing.AbstractAction;
 import javax.swing.ImageIcon;
+import javax.swing.JLabel;
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
@@ -45,6 +47,7 @@ import com.jaamsim.units.Unit;
 public class OutputBox extends FrameBox {
 	private static OutputBox myInstance;
 	private Entity currentEntity;
+	private final JLabel titleLabel;
 	OutputTableModel tableModel;
 	OutputTable table;
 
@@ -52,16 +55,14 @@ public class OutputBox extends FrameBox {
 
 	private OutputBox() {
 		super( "Output Viewer" );
-		setDefaultCloseOperation(FrameBox.DISPOSE_ON_CLOSE);
-		addWindowListener(FrameBox.getCloseListener("ShowOutputViewer"));
 
 		tableModel = new OutputTableModel();
 		table = new OutputTable(tableModel);
 		JScrollPane scrollPane = new JScrollPane(table);
 
-		getContentPane().add( scrollPane );
-
-		addComponentListener(FrameBox.getSizePosAdapter(this, "OutputViewerSize", "OutputViewerPos"));
+		titleLabel = new JLabel("Output Viewer");
+		getContentPane().add(titleLabel, BorderLayout.NORTH);
+		getContentPane().add(scrollPane, BorderLayout.CENTER);
 
 		// Copy
 		table.getInputMap().put(KeyStroke.getKeyStroke("control C"), "copy");
@@ -99,6 +100,13 @@ public class OutputBox extends FrameBox {
 			myInstance = new OutputBox();
 
 		return myInstance;
+	}
+
+	@Override
+	public void setTitle(String title) {
+		super.setTitle(title);
+		if (titleLabel != null)
+			titleLabel.setText(title);
 	}
 
 	class MyMouseListener implements MouseListener {

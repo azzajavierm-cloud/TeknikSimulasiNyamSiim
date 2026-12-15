@@ -40,8 +40,6 @@ public class LogBox extends FrameBox {
 
 	private LogBox() {
 		super( "Log Viewer" );
-		setDefaultCloseOperation(FrameBox.DISPOSE_ON_CLOSE);
-		addWindowListener(FrameBox.getCloseListener("ShowLogViewer"));
 
 
 		logArea = new JTextArea();
@@ -51,7 +49,6 @@ public class LogBox extends FrameBox {
 
 		getContentPane().add( scrollPane );
 
-		addComponentListener(FrameBox.getSizePosAdapter(this, "LogViewerSize", "LogViewerPos"));
 	}
 
 	/**

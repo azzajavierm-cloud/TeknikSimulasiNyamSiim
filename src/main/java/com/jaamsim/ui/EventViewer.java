@@ -20,7 +20,6 @@ package com.jaamsim.ui;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
@@ -105,8 +104,6 @@ public class EventViewer extends FrameBox implements EventTraceListener {
 
 	public EventViewer( EventManager em ) {
 		super("Event Viewer");
-		setDefaultCloseOperation( FrameBox.DISPOSE_ON_CLOSE );
-		addWindowListener(FrameBox.getCloseListener("ShowEventViewer"));
 
 		pendingEvents = new ArrayList<>();
 		condEvents = new ArrayList<>();
@@ -190,7 +187,6 @@ public class EventViewer extends FrameBox implements EventTraceListener {
 		eventList = new EventTable(timeUnit);
 		sp = new JScrollPane();
 		sp.getViewport().add(eventList);
-		sp.setPreferredSize(new Dimension( 800, 300 ));
 
 		// Event Pane
 		JPanel eventPanel = new JPanel();
@@ -206,7 +202,6 @@ public class EventViewer extends FrameBox implements EventTraceListener {
 		condList.setDefaultRenderer(Object.class, colRenderer);
 		condSp = new JScrollPane();
 		condSp.getViewport().add(condList);
-		condSp.setPreferredSize(new Dimension( 800, 300 ));
 		jTabbedFrame.addTab("Conditional Events", null, condSp, null);
 
 		// Clear Results Button
@@ -246,7 +241,6 @@ public class EventViewer extends FrameBox implements EventTraceListener {
 		profList.setDefaultRenderer(Object.class, colRenderer);
 		profSp = new JScrollPane();
 		profSp.getViewport().add(profList);
-		profSp.setPreferredSize(new Dimension( 800, 300 ));
 
 		// Profiler Pane
 		JPanel profPanel = new JPanel();
@@ -255,12 +249,6 @@ public class EventViewer extends FrameBox implements EventTraceListener {
 		profPanel.add(profSp, BorderLayout.CENTER);
 		jTabbedFrame.addTab("Execution Time Profile", null, profPanel, null);
 
-		pack();
-
-		addComponentListener(FrameBox.getSizePosAdapter(this, "EventViewerSize", "EventViewerPos"));
-
-		// Display the viewer
-		setVisible(true);
 		setDirty(true);
 	}
 

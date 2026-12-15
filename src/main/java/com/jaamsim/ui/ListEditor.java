@@ -62,7 +62,7 @@ public class ListEditor extends CellEditor {
 		// Open the dialog box and wait for it to be closed
 		ArrayList<String> initList = new ArrayList<>();
 		Parser.tokenize(initList, getValue(), true);
-		ListDialog dialog = new ListDialog(EditBox.getInstance(), "Select items", true,
+		ListDialog dialog = new ListDialog(GUIFrame.getInstance(), "Select items", true,
 				options, initList, input.useExpressionBuilder());
 		dialog.setLocationRelativeTo((Component)e.getSource());
 		int result = dialog.showDialog();

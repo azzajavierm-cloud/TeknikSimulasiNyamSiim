@@ -20,16 +20,15 @@ package com.jaamsim.ui;
 import java.awt.Point;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
-import java.awt.event.WindowEvent;
-import java.awt.event.WindowFocusListener;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Enumeration;
 
-import javax.swing.JFrame;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JTree;
@@ -69,9 +68,6 @@ public class ObjectSelector extends FrameBox {
 
 	private ObjectSelector() {
 		super( "Object Selector" );
-		setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
-		addWindowListener(FrameBox.getCloseListener("ShowObjectSelector"));
-		addWindowFocusListener(new MyFocusListener());
 
 		top = new DefaultMutableTreeNode();
 		treeModel = new DefaultTreeModel(top);
@@ -113,13 +109,17 @@ public class ObjectSelector extends FrameBox {
 
 		entSequence = 0;
 
-		addComponentListener(FrameBox.getSizePosAdapter(this, "ObjectSelectorSize", "ObjectSelectorPos"));
-
 		tree.addTreeSelectionListener( new MyTreeSelectionListener() );
 		treeModel.addTreeModelListener( new MyTreeModelListener(tree) );
 
 		tree.addMouseListener(new MyMouseListener());
 		tree.addKeyListener(new MyKeyListener());
+		tree.addFocusListener(new FocusAdapter() {
+			@Override
+			public void focusLost(FocusEvent e) {
+				tree.stopEditing();
+			}
+		});
 
 		ToolTipManager.sharedInstance().registerComponent(tree);
 		ToolTipManager.sharedInstance().setDismissDelay(600000);
@@ -587,17 +587,6 @@ public class ObjectSelector extends FrameBox {
 
 		@Override
 		public void keyTyped(KeyEvent e) {}
-	}
-
-	static class MyFocusListener implements WindowFocusListener {
-		@Override
-		public void windowGainedFocus(WindowEvent arg0) {}
-
-		@Override
-		public void windowLostFocus(WindowEvent e) {
-			// Complete any editing that has started
-			ObjectSelector.myInstance.tree.stopEditing();
-		}
 	}
 
 }

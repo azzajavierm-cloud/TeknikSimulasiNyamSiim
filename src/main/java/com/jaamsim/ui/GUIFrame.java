@@ -19,6 +19,7 @@ package com.jaamsim.ui;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Desktop;
 import java.awt.Dimension;
@@ -85,9 +86,11 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JProgressBar;
+import javax.swing.JSplitPane;
 import javax.swing.JRadioButtonMenuItem;
 import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
+import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
 import javax.swing.JTextPane;
 import javax.swing.JToggleButton;
@@ -185,6 +188,24 @@ public class GUIFrame extends OSFixJFrame implements GUIListener {
 	private JMenu unitsMenu;
 	private JMenu windowMenu;
 	private JMenu helpMenu;
+	private JMenuBar mainMenuBar;
+	private JPanel navigationToolBars;
+	private JTabbedPane dockTabs;
+	private JSplitPane mainDockSplit;
+	private JSplitPane workAreaSplit;
+	private JSplitPane sidebarSplit;
+	private JPanel sidebar;
+	private JPanel assetSection;
+	private JPanel structureSection;
+	private JPanel propertyLogPanel;
+	private JSplitPane propertyLogSplit;
+	private int defaultDockDividerSize;
+	private FrameBox pendingTool;
+	private boolean temporarilyHideTools;
+	private String previousDockTabState;
+	private String previousSidebarState;
+	private boolean sidebarAttached;
+	private boolean dockAttached;
 	private JToggleButton snapToGrid;
 	private JToggleButton xyzAxis;
 	private JToggleButton grid;
@@ -336,20 +357,24 @@ public class GUIFrame extends OSFixJFrame implements GUIListener {
 
 		getContentPane().setLayout( new BorderLayout() );
 		setDefaultCloseOperation( JFrame.DO_NOTHING_ON_CLOSE );
+		navigationToolBars = new JPanel(new BorderLayout());
 
 		// Initialize the working environment
 		initializeMenus();
 		initializeButtonBar();
 		initializeMainToolBars();
+		initializeDockLayout();
 
 		this.setIconImages(GUIFrame.getWindowIcons());
 
 		//Set window size
-		setResizable(false);
+		setResizable(true);
 		pack();
 
 		// Adjust the window location for the correction in OSFix
-		setLocation(0, 0);
+		Rectangle bounds = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+		setSize(bounds.width, bounds.height);
+		setLocation(bounds.x, bounds.y);
 		initLocation = getLocation();
 		windowOffset = new Point();
 
@@ -396,9 +421,291 @@ public class GUIFrame extends OSFixJFrame implements GUIListener {
 				JaamSimModel sim = getJaamSimModel();
 				windowOffset = new Point(getLocation().x - initLocation.x,
 						getLocation().y - initLocation.y);
-				updateToolPositionSizes(sim.getSimulation());
 				updateViewSizeLocation();
 			}
+		});
+	}
+
+	private void initializeDockLayout() {
+		getContentPane().add(navigationToolBars, BorderLayout.NORTH);
+
+		dockTabs = new JTabbedPane();
+		JPanel canvas = new JPanel(new BorderLayout());
+		canvas.setMinimumSize(new Dimension(0, 0));
+		workAreaSplit = new JSplitPane(JSplitPane.VERTICAL_SPLIT, canvas, null);
+		workAreaSplit.setResizeWeight(0.72);
+		workAreaSplit.setOneTouchExpandable(true);
+
+		EntityPallet assetPanel = EntityPallet.getInstance();
+		ObjectSelector structurePanel = ObjectSelector.getInstance();
+		assetSection = createToolSection("Element Asset", assetPanel, "ShowModelBuilder");
+		structureSection = createToolSection("File Structure", structurePanel, "ShowObjectSelector");
+		sidebarSplit = new JSplitPane(JSplitPane.VERTICAL_SPLIT, assetSection, structureSection);
+		sidebarSplit.setResizeWeight(0.5);
+		sidebarSplit.setOneTouchExpandable(true);
+		sidebar = new JPanel(new BorderLayout());
+		mainDockSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, null, workAreaSplit);
+		mainDockSplit.setResizeWeight(0.2);
+		mainDockSplit.setOneTouchExpandable(true);
+		getContentPane().add(mainDockSplit, BorderLayout.CENTER);
+
+		propertyLogPanel = new JPanel(new BorderLayout());
+		propertyLogSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT);
+		propertyLogSplit.setResizeWeight(0.5);
+		propertyLogSplit.setOneTouchExpandable(true);
+		defaultDockDividerSize = mainDockSplit.getDividerSize();
+		applyDockDividerSizes();
+	}
+
+	private JPanel createToolSection(String title, FrameBox tool, String keyword) {
+		JPanel section = new JPanel(new BorderLayout());
+		JPanel header = new JPanel(new BorderLayout());
+		header.add(new JLabel(title), BorderLayout.CENTER);
+		JButton close = new JButton("x");
+		close.setFocusable(false);
+		close.setToolTipText("Close " + title);
+		close.addActionListener(e -> setToolVisibility(false, keyword));
+		header.add(close, BorderLayout.EAST);
+		section.add(header, BorderLayout.NORTH);
+		section.add(tool, BorderLayout.CENTER);
+		return section;
+	}
+
+	private static final class DockTab {
+		final String title;
+		final Component component;
+		final String[] keywords;
+
+		DockTab(String title, Component component, String... keywords) {
+			this.title = title;
+			this.component = component;
+			this.keywords = keywords;
+		}
+	}
+
+	private JPanel createDockTabHeader(DockTab tab) {
+		JPanel header = new JPanel(new FlowLayout(FlowLayout.LEFT, 2, 0));
+		header.setOpaque(false);
+		header.add(new JLabel(tab.title));
+		JButton close = new JButton("x");
+		close.setFocusable(false);
+		close.setToolTipText("Close " + tab.title);
+		close.addActionListener(e -> setToolVisibility(false, tab.keywords));
+		header.add(close);
+		return header;
+	}
+
+	private void setToolVisibility(boolean visible, String... keywords) {
+		KeywordIndex[] indices = new KeywordIndex[keywords.length];
+		for (int i = 0; i < keywords.length; i++)
+			indices[i] = KeywordIndex.formatBoolean(keywords[i], visible);
+		JaamSimModel model = getJaamSimModel();
+		model.storeAndExecute(new KeywordCommand(model.getSimulation(), indices));
+	}
+
+	public void activateTool(FrameBox tool) {
+		if (tool instanceof EntityPallet || tool instanceof ObjectSelector) {
+			pendingTool = null;
+			return;
+		}
+		pendingTool = tool;
+		Component target = getDockComponent(tool);
+		if (target == null)
+			return;
+		for (int i = 0; i < dockTabs.getTabCount(); i++) {
+			if (dockTabs.getComponentAt(i) == target) {
+				dockTabs.setSelectedIndex(i);
+				pendingTool = null;
+				return;
+			}
+		}
+	}
+
+	public void showTool(FrameBox tool) {
+		activateTool(tool);
+		String keyword = getToolKeyword(tool);
+		if (keyword != null)
+			setToolVisibility(true, keyword);
+	}
+
+	private String getToolKeyword(FrameBox tool) {
+		if (tool instanceof EntityPallet)
+			return "ShowModelBuilder";
+		if (tool instanceof ObjectSelector)
+			return "ShowObjectSelector";
+		if (tool instanceof EditBox)
+			return "ShowInputEditor";
+		if (tool instanceof OutputBox)
+			return "ShowOutputViewer";
+		if (tool instanceof PropertyBox)
+			return "ShowPropertyViewer";
+		if (tool instanceof LogBox)
+			return "ShowLogViewer";
+		if (tool instanceof EventViewer)
+			return "ShowEventViewer";
+		return null;
+	}
+
+	private Component getDockComponent(FrameBox tool) {
+		if (tool instanceof PropertyBox || tool instanceof LogBox)
+			return propertyLogPanel;
+		return tool;
+	}
+
+	private void updatePropertyLogPanel(boolean showProperties, boolean showLog) {
+		if (showProperties && showLog) {
+			if (propertyLogPanel.getComponentCount() != 1
+					|| propertyLogPanel.getComponent(0) != propertyLogSplit) {
+				propertyLogSplit.setLeftComponent(PropertyBox.getInstance());
+				propertyLogSplit.setRightComponent(LogBox.getInstance());
+				propertyLogPanel.removeAll();
+				propertyLogPanel.add(propertyLogSplit, BorderLayout.CENTER);
+				setInitialDividerLocation(propertyLogSplit, 0.5);
+			}
+		}
+		else if (showProperties) {
+			if (propertyLogPanel.getComponentCount() != 1
+					|| propertyLogPanel.getComponent(0) != PropertyBox.getInstance()) {
+				propertyLogPanel.removeAll();
+				propertyLogPanel.add(PropertyBox.getInstance(), BorderLayout.CENTER);
+			}
+		}
+		else if (showLog) {
+			if (propertyLogPanel.getComponentCount() != 1
+					|| propertyLogPanel.getComponent(0) != LogBox.getInstance()) {
+				propertyLogPanel.removeAll();
+				propertyLogPanel.add(LogBox.getInstance(), BorderLayout.CENTER);
+			}
+		}
+	}
+
+	private void updateDockLayout(Simulation simulation, boolean showTools) {
+		boolean showAsset = showTools && simulation.isModelBuilderVisible();
+		boolean showStructure = showTools && simulation.isObjectSelectorVisible();
+		boolean showInput = showTools && simulation.isInputEditorVisible();
+		boolean showOutput = showTools && simulation.isOutputViewerVisible();
+		boolean showProperties = showTools && simulation.isPropertyViewerVisible();
+		boolean showLog = showTools && simulation.isLogViewerVisible();
+		boolean showEvent = showTools && simulation.isEventViewerVisible();
+		if (!simulation.isEventViewerVisible() && EventViewer.hasInstance())
+			EventViewer.getInstance().dispose();
+
+		FrameBox.allowResizing(!simulation.isLockWindows());
+		if (showProperties || showLog)
+			updatePropertyLogPanel(showProperties, showLog);
+
+		boolean showSidebar = showAsset || showStructure;
+		if (showSidebar != sidebarAttached) {
+			if (showSidebar) {
+				mainDockSplit.setLeftComponent(sidebar);
+				setInitialDividerLocation(mainDockSplit, 0.2);
+			}
+			else {
+				mainDockSplit.setLeftComponent(null);
+				mainDockSplit.setDividerLocation(0.0);
+			}
+			sidebarAttached = showSidebar;
+		}
+
+		String sidebarState = showAsset + ":" + showStructure;
+		if (!sidebarState.equals(previousSidebarState)) {
+			sidebar.removeAll();
+			if (showAsset && showStructure) {
+				sidebar.add(sidebarSplit, BorderLayout.CENTER);
+				sidebarSplit.setTopComponent(assetSection);
+				sidebarSplit.setBottomComponent(structureSection);
+				setInitialDividerLocation(sidebarSplit, 0.5);
+			}
+			else {
+				if (showAsset)
+					sidebar.add(assetSection, BorderLayout.CENTER);
+				else if (showStructure)
+					sidebar.add(structureSection, BorderLayout.CENTER);
+			}
+			previousSidebarState = sidebarState;
+			sidebar.revalidate();
+		}
+
+		ArrayList<DockTab> tabs = new ArrayList<>();
+		if (showInput)
+			tabs.add(new DockTab("Input Editor", EditBox.getInstance(), "ShowInputEditor"));
+		if (showOutput)
+			tabs.add(new DockTab("Output Viewer", OutputBox.getInstance(), "ShowOutputViewer"));
+		if (showProperties || showLog)
+			tabs.add(new DockTab("Property + Log", propertyLogPanel,
+					"ShowPropertyViewer", "ShowLogViewer"));
+		if (showEvent)
+			tabs.add(new DockTab("Event Viewer", EventViewer.getInstance(), "ShowEventViewer"));
+
+		String state = showInput + ":" + showOutput + ":" + showProperties + ":"
+				+ showLog + ":" + showEvent;
+		if (!state.equals(previousDockTabState)) {
+			Component selected = dockTabs.getSelectedComponent();
+			dockTabs.removeAll();
+			for (DockTab tab : tabs) {
+				dockTabs.addTab(tab.title, tab.component);
+				dockTabs.setTabComponentAt(dockTabs.getTabCount() - 1, createDockTabHeader(tab));
+			}
+			if (selected != null) {
+				for (int i = 0; i < dockTabs.getTabCount(); i++) {
+					if (dockTabs.getComponentAt(i) == selected) {
+						dockTabs.setSelectedIndex(i);
+						break;
+					}
+				}
+			}
+			previousDockTabState = state;
+		}
+
+		if (pendingTool != null) {
+			Component target = getDockComponent(pendingTool);
+			for (int i = 0; i < dockTabs.getTabCount(); i++) {
+				if (dockTabs.getComponentAt(i) == target) {
+					dockTabs.setSelectedIndex(i);
+					pendingTool = null;
+					break;
+				}
+			}
+		}
+
+		boolean showDock = !tabs.isEmpty();
+		if (showDock != dockAttached) {
+			if (showDock) {
+				workAreaSplit.setBottomComponent(dockTabs);
+				setInitialDividerLocation(workAreaSplit, 0.72);
+			}
+			else {
+				workAreaSplit.setBottomComponent(null);
+				workAreaSplit.setDividerLocation(1.0);
+			}
+			dockAttached = showDock;
+		}
+		applyDockDividerSizes();
+		mainDockSplit.revalidate();
+		workAreaSplit.revalidate();
+	}
+
+	private void applyDockDividerSizes() {
+		boolean allowResizing = FrameBox.isResizingAllowed();
+		int dividerSize = allowResizing ? defaultDockDividerSize : 0;
+		mainDockSplit.setOneTouchExpandable(allowResizing);
+		workAreaSplit.setOneTouchExpandable(allowResizing);
+		sidebarSplit.setOneTouchExpandable(allowResizing);
+		propertyLogSplit.setOneTouchExpandable(allowResizing);
+		mainDockSplit.setFocusable(allowResizing);
+		workAreaSplit.setFocusable(allowResizing);
+		sidebarSplit.setFocusable(allowResizing);
+		propertyLogSplit.setFocusable(allowResizing);
+		mainDockSplit.setDividerSize(dividerSize);
+		workAreaSplit.setDividerSize(dividerSize);
+		sidebarSplit.setDividerSize(dividerSize);
+		propertyLogSplit.setDividerSize(dividerSize);
+	}
+
+	private void setInitialDividerLocation(JSplitPane splitPane, double proportion) {
+		SwingUtilities.invokeLater(() -> {
+			if (splitPane.getParent() != null)
+				splitPane.setDividerLocation(proportion);
 		});
 	}
 
@@ -440,6 +747,9 @@ public class GUIFrame extends OSFixJFrame implements GUIListener {
 			// Clear the listeners for the previous model
 			sim.setGUIListener(null);
 		}
+
+		if (EventViewer.hasInstance())
+			EventViewer.getInstance().dispose();
 
 		// Delete the run progress window, if open
 		if (RunProgressBox.hasInstance())
@@ -487,7 +797,9 @@ public class GUIFrame extends OSFixJFrame implements GUIListener {
 		winDefs = new WindowDefaults(winSize.width, winSize.height, 100, 0, 0);
 		instance = new GUIFrame();
 		Point loc = instance.getLocation();  // use the OSFixJFrame method
-		winDefs = new WindowDefaults(winSize.width, winSize.height, instance.getSize().height, loc.x, loc.y);
+		int navHeight = instance.getJMenuBar().getPreferredSize().height
+				+ instance.navigationToolBars.getPreferredSize().height;
+		winDefs = new WindowDefaults(winSize.width, winSize.height, navHeight, loc.x, loc.y);
 		View.setDefaults(winDefs);
 		Simulation.setDefaults(winDefs);
 		GUIFrame.registerCallback(new UIUpdater(instance));
@@ -565,7 +877,7 @@ public class GUIFrame extends OSFixJFrame implements GUIListener {
 		this.initializeHelpMenu();
 
 		// Add the individual menu to the main menu
-		JMenuBar mainMenuBar = new JMenuBar();
+		mainMenuBar = new JMenuBar();
 		mainMenuBar.add( fileMenu );
 		mainMenuBar.add( editMenu );
 		mainMenuBar.add( toolsMenu );
@@ -1378,7 +1690,7 @@ public class GUIFrame extends OSFixJFrame implements GUIListener {
 		buttonBar.setFloatable(false);
 		buttonBar.setLayout( new FlowLayout( FlowLayout.LEFT, 0, 0 ) );
 
-		getContentPane().add( buttonBar, BorderLayout.NORTH );
+		navigationToolBars.add(buttonBar, BorderLayout.NORTH);
 
 		// File new, open, and save buttons
 		buttonBar.add(Box.createRigidArea(gapDim));
@@ -2813,8 +3125,8 @@ public class GUIFrame extends OSFixJFrame implements GUIListener {
 		mainToolBar.setFloatable(false);
 		mainToolBar.setLayout( new FlowLayout( FlowLayout.LEFT, 0, 0 ) );
 
-		// Add the main tool bar to the display
-		getContentPane().add( mainToolBar, BorderLayout.SOUTH );
+		// Keep the existing run controls with the other navigation toolbar.
+		navigationToolBars.add(mainToolBar, BorderLayout.SOUTH);
 
 		// Run/pause button
 		addRunButton(mainToolBar, noMargin);
@@ -3386,13 +3698,11 @@ public class GUIFrame extends OSFixJFrame implements GUIListener {
 		updateShowReferencesButton(simulation.isShowReferences());
 		updateShowEntityFlowButton(simulation.isShowEntityFlow());
 		updateToolVisibilities(simulation);
-		updateToolPositionSizes(simulation);
 		updateViewVisibilities();
 		updateViewSizeLocation();
-		if (getExtendedState() == MAXIMIZED_BOTH) {
-			setExtendedState(NORMAL);
-		}
-		setSize(simulation.getControlPanelWidth(), winDefs.DEFAULT_GUI_HEIGHT);
+		int width = simulation.getControlPanelWidth();
+		if (getSize().width != width)
+			setSize(width, getSize().height);
 	}
 
 	private void updateSaveButton() {
@@ -3991,34 +4301,16 @@ public class GUIFrame extends OSFixJFrame implements GUIListener {
 	 * Re-open any Tools windows that have been closed temporarily.
 	 */
 	public void showActiveTools(Simulation simulation) {
-		EntityPallet.getInstance().setVisible(simulation.isModelBuilderVisible());
-		ObjectSelector.getInstance().setVisible(simulation.isObjectSelectorVisible());
-		EditBox.getInstance().setVisible(simulation.isInputEditorVisible());
-		OutputBox.getInstance().setVisible(simulation.isOutputViewerVisible());
-		PropertyBox.getInstance().setVisible(simulation.isPropertyViewerVisible());
-		LogBox.getInstance().setVisible(simulation.isLogViewerVisible());
-
-		if (!simulation.isEventViewerVisible()) {
-			if (EventViewer.hasInstance())
-				EventViewer.getInstance().dispose();
-			return;
-		}
-		EventViewer.getInstance().setVisible(true);
+		temporarilyHideTools = false;
+		updateToolVisibilities(simulation);
 	}
 
 	/**
 	 * Closes all the Tools windows temporarily.
 	 */
 	public void closeAllTools() {
-		EntityPallet.getInstance().setVisible(false);
-		ObjectSelector.getInstance().setVisible(false);
-		EditBox.getInstance().setVisible(false);
-		OutputBox.getInstance().setVisible(false);
-		PropertyBox.getInstance().setVisible(false);
-		LogBox.getInstance().setVisible(false);
-
-		if (EventViewer.hasInstance())
-			EventViewer.getInstance().setVisible(false);
+		temporarilyHideTools = true;
+		updateToolVisibilities(getJaamSimModel().getSimulation());
 	}
 
 	public boolean isIconified() {
@@ -4026,23 +4318,11 @@ public class GUIFrame extends OSFixJFrame implements GUIListener {
 	}
 
 	private void updateToolVisibilities(Simulation simulation) {
-		boolean iconified = isIconified() || simulation.isPresentationMode();
-		setFrameVisibility(EntityPallet.getInstance(), !iconified && simulation.isModelBuilderVisible());
-		setFrameVisibility(ObjectSelector.getInstance(), !iconified && simulation.isObjectSelectorVisible());
-		setFrameVisibility(EditBox.getInstance(), !iconified && simulation.isInputEditorVisible());
-		setFrameVisibility(OutputBox.getInstance(), !iconified && simulation.isOutputViewerVisible());
-		setFrameVisibility(PropertyBox.getInstance(), !iconified && simulation.isPropertyViewerVisible());
-		setFrameVisibility(LogBox.getInstance(), !iconified && simulation.isLogViewerVisible());
+		boolean showTools = !isIconified() && !simulation.isPresentationMode() && !temporarilyHideTools;
+		updateDockLayout(simulation, showTools);
 
 		if (RunProgressBox.hasInstance())
-			setFrameVisibility(RunProgressBox.getInstance(), !iconified && RunProgressBox.getInstance().getShow());
-
-		if (!simulation.isEventViewerVisible()) {
-			if (EventViewer.hasInstance())
-				EventViewer.getInstance().dispose();
-			return;
-		}
-		setFrameVisibility(EventViewer.getInstance(), !iconified);
+			setFrameVisibility(RunProgressBox.getInstance(), showTools && RunProgressBox.getInstance().getShow());
 	}
 
 	private void setFrameVisibility(JFrame frame, boolean bool) {
@@ -4051,23 +4331,6 @@ public class GUIFrame extends OSFixJFrame implements GUIListener {
 		frame.setVisible(bool);
 		if (bool)
 			frame.toFront();
-	}
-
-	private void updateToolPositionSizes(Simulation simulation) {
-		setToolPositionSize(EntityPallet.getInstance(), simulation.getModelBuilderPos(), simulation.getModelBuilderSize());
-		setToolPositionSize(ObjectSelector.getInstance(), simulation.getObjectSelectorPos(), simulation.getObjectSelectorSize());
-		setToolPositionSize(EditBox.getInstance(), simulation.getInputEditorPos(), simulation.getInputEditorSize());
-		setToolPositionSize(OutputBox.getInstance(), simulation.getOutputViewerPos(), simulation.getOutputViewerSize());
-		setToolPositionSize(PropertyBox.getInstance(), simulation.getPropertyViewerPos(), simulation.getPropertyViewerSize());
-		setToolPositionSize(LogBox.getInstance(), simulation.getLogViewerPos(), simulation.getLogViewerSize());
-		if (EventViewer.hasInstance())
-			setToolPositionSize(EventViewer.getInstance(), simulation.getEventViewerPos(), simulation.getEventViewerSize());
-	}
-
-	private void setToolPositionSize(JFrame tool, IntegerVector pos, IntegerVector size) {
-		Point pt = getGlobalLocation(pos.get(0), pos.get(1));
-		tool.setLocation(pt);
-		tool.setSize(size.get(0), size.get(1));
 	}
 
 	private void updateViewVisibilities() {

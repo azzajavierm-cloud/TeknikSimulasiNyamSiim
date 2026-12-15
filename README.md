@@ -42,6 +42,17 @@ A copy of all dependencies is shipped in the jar/ folder and are as follows:
 Run the ant build tool in the topmost directory to produce build products
 in build/jars/
 
+# Docked workspace compatibility
+
+The docked workspace keeps existing `Show*` simulation inputs and uses them to
+show or hide their corresponding sidebar sections and tabs. Property Viewer and
+Log Viewer share one tab; Event Viewer is an optional additional tab tied to the
+active model. Legacy tool `*Pos` and `*Size` inputs remain accepted when
+loading older `.cfg` files,
+but no longer control docked panel geometry. The main window width remains
+controlled by `ControlPanelWidth`. In the initial hybrid layout, 3D view
+windows remain separate from the docked tool panels.
+
 # License
 
 JaamSim is Licensed under the Apache License, Version 2.0

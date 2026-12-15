@@ -17,6 +17,7 @@
  */
 package com.jaamsim.ui;
 
+import java.awt.BorderLayout;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -24,6 +25,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.ConcurrentModificationException;
 
+import javax.swing.JLabel;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
@@ -43,17 +45,23 @@ public class PropertyBox extends FrameBox {
 	private static PropertyBox myInstance;  // only one instance allowed to be open
 	private Entity currentEntity;
 	private final JTabbedPane jTabbedFrame = new JTabbedPane();
+	private final JLabel titleLabel;
 	private static int MAX_ARRAY_ENTRIES_TO_DISPLAY = 10;
 
 	private PropertyBox() {
 		super("Property Viewer");
-		setDefaultCloseOperation(FrameBox.DISPOSE_ON_CLOSE);
-		addWindowListener(FrameBox.getCloseListener("ShowPropertyViewer"));
 
 		jTabbedFrame.addChangeListener(new TabListener());
-		getContentPane().add(jTabbedFrame);
+		titleLabel = new JLabel("Property Viewer");
+		getContentPane().add(titleLabel, BorderLayout.NORTH);
+		getContentPane().add(jTabbedFrame, BorderLayout.CENTER);
+	}
 
-		addComponentListener(FrameBox.getSizePosAdapter(this, "PropertyViewerSize", "PropertyViewerPos"));
+	@Override
+	public void setTitle(String title) {
+		super.setTitle(title);
+		if (titleLabel != null)
+			titleLabel.setText(title);
 	}
 
 	/**

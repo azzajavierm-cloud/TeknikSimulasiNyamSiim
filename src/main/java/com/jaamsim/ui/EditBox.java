@@ -17,6 +17,7 @@
  */
 package com.jaamsim.ui;
 
+import java.awt.BorderLayout;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
@@ -29,6 +30,7 @@ import java.util.Collections;
 import java.util.Comparator;
 
 import javax.swing.AbstractAction;
+import javax.swing.JLabel;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
@@ -64,6 +66,7 @@ public class EditBox extends FrameBox {
 	private static EditBox myInstance;  // only one instance allowed to be open
 	private Entity currentEntity;
 	private final JTabbedPane jTabbedFrame;
+	private final JLabel titleLabel;
 
 	private final ArrayList<EditTable> editTableList;
 
@@ -75,17 +78,22 @@ public class EditBox extends FrameBox {
 
 	private EditBox() {
 		super( "Input Editor" );
-		setDefaultCloseOperation(FrameBox.DISPOSE_ON_CLOSE);
-		addWindowListener(FrameBox.getCloseListener("ShowInputEditor"));
 
 		editTableList = new ArrayList<>();
 
 		// Provide tabs for the editor
 		jTabbedFrame = new JTabbedPane();
-		getContentPane().add(jTabbedFrame);
+		titleLabel = new JLabel("Input Editor");
+		getContentPane().add(titleLabel, BorderLayout.NORTH);
+		getContentPane().add(jTabbedFrame, BorderLayout.CENTER);
 
-		// Save changes to the editor's size and position
-		addComponentListener(FrameBox.getSizePosAdapter(this, "InputEditorSize", "InputEditorPos"));
+	}
+
+	@Override
+	public void setTitle(String title) {
+		super.setTitle(title);
+		if (titleLabel != null)
+			titleLabel.setText(title);
 	}
 
 	public synchronized static EditBox getInstance() {

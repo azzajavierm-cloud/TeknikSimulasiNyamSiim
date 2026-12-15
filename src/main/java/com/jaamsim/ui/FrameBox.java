@@ -17,7 +17,9 @@
  */
 package com.jaamsim.ui;
 
+import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Point;
@@ -27,8 +29,10 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.ArrayList;
 
+import javax.swing.JPanel;
 import javax.swing.JTable;
 import javax.swing.UIManager;
+import javax.swing.WindowConstants;
 import javax.swing.table.TableCellRenderer;
 import javax.swing.table.TableColumn;
 import javax.swing.table.TableColumnModel;
@@ -41,11 +45,16 @@ import com.jaamsim.controllers.RenderManager;
 import com.jaamsim.datatypes.IntegerVector;
 import com.jaamsim.input.KeywordIndex;
 
-public class FrameBox extends OSFixJFrame {
+public class FrameBox extends JPanel {
 
 	private static final ArrayList<FrameBox> allInstances;
+	private static boolean resizingAllowed = true;
 
 	private static volatile Entity selectedEntity;
+	private String title;
+
+	public static final int DO_NOTHING_ON_CLOSE = WindowConstants.DO_NOTHING_ON_CLOSE;
+	public static final int DISPOSE_ON_CLOSE = WindowConstants.DISPOSE_ON_CLOSE;
 
 	protected static final Color TABLE_SELECT = new Color(255, 250, 180);
 
@@ -61,9 +70,9 @@ public class FrameBox extends OSFixJFrame {
 	}
 
 	public FrameBox(String title) {
-		super(title);
-		setType(Type.UTILITY);
-		setAutoRequestFocus(false);
+		super(new BorderLayout());
+		this.title = title;
+		setName(title);
 		allInstances.add(this);
 	}
 
@@ -75,9 +84,30 @@ public class FrameBox extends OSFixJFrame {
 	}
 
 	public static void allowResizing(boolean bool) {
-		for (FrameBox frame : allInstances) {
-			frame.setResizable(bool);
-		}
+		resizingAllowed = bool;
+	}
+
+	static boolean isResizingAllowed() {
+		return resizingAllowed;
+	}
+
+	public Container getContentPane() {
+		return this;
+	}
+
+	public void setTitle(String title) {
+		this.title = title;
+		setName(title);
+	}
+
+	public String getTitle() {
+		return title;
+	}
+
+	public void toFront() {
+		GUIFrame gui = GUIFrame.getInstance();
+		if (gui != null)
+			gui.activateTool(this);
 	}
 
 	public void reset() {}
@@ -158,10 +188,14 @@ public class FrameBox extends OSFixJFrame {
 		}
 	}
 
-	@Override
 	public void dispose() {
 		allInstances.remove(this);
-		super.dispose();
+		Container parent = getParent();
+		if (parent != null) {
+			parent.remove(this);
+			parent.revalidate();
+			parent.repaint();
+		}
 	}
 
 	/***

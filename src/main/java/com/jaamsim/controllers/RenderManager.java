@@ -353,7 +353,9 @@ public class RenderManager implements DragSourceListener {
 					EventQueue.invokeAndWait(new Runnable() {
 						@Override
 						public void run() {
-							LogBox.getInstance().setVisible(true);
+							GUIFrame gui = GUIFrame.getInstance();
+							if (gui != null)
+								gui.showTool(LogBox.getInstance());
 						}
 					});
 
